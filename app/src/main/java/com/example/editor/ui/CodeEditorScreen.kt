@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -34,6 +35,8 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.FileOpen
 import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.SaveAs
 import androidx.compose.material3.AlertDialog
@@ -152,6 +155,9 @@ fun CodeEditorScreen(viewModel: EditorViewModel) {
             viewModel.clearStatusMessage()
         }
     }
+
+    val verticalScrollState = rememberScrollState()
+    val horizontalScrollState = rememberScrollState()
 
     ModalNavigationDrawer(
         drawerState = drawerState,
@@ -414,9 +420,9 @@ fun CodeEditorScreen(viewModel: EditorViewModel) {
                         .fillMaxWidth()
                         .background(if (isDark) Color(0xFF252526) else Color(0xFFE8E8E8))
                 ) {
-                    // Expanded Quick Symbol Toolbar
+                    // Expanded Quick Symbol Toolbar with Scroll Action Chips
                     val symbols = listOf(
-                        "Tab", "Unindent", "←", "→", "{", "}", "(", ")", "[", "]",
+                        "↑ Top", "↓ Btm", "Tab", "Unindent", "←", "→", "{", "}", "(", ")", "[", "]",
                         ";", ":", "=", "==", "!=", "!", "->", "=>", "&&", "||",
                         "?", "??", "+", "-", "*", "/", "%", "<", ">", "<=", ">=",
                         "\"", "'", "`", ",", ".", "@", "#", "$", "&", "|", "\\", "/",
@@ -431,12 +437,21 @@ fun CodeEditorScreen(viewModel: EditorViewModel) {
                         items(symbols) { symbol ->
                             Surface(
                                 onClick = {
-                                    viewModel.insertSymbol(symbol)
-                                    focusRequester.requestFocus()
-                                    keyboardController?.show()
+                                    when (symbol) {
+                                        "↑ Top" -> scope.launch { verticalScrollState.animateScrollTo(0) }
+                                        "↓ Btm" -> scope.launch { verticalScrollState.animateScrollTo(verticalScrollState.maxValue) }
+                                        else -> {
+                                            viewModel.insertSymbol(symbol)
+                                            focusRequester.requestFocus()
+                                            keyboardController?.show()
+                                        }
+                                    }
                                 },
                                 shape = MaterialTheme.shapes.small,
-                                color = if (isDark) Color(0xFF333333) else Color(0xFFDCDCDC),
+                                color = when (symbol) {
+                                    "↑ Top", "↓ Btm" -> MaterialTheme.colorScheme.primary
+                                    else -> if (isDark) Color(0xFF333333) else Color(0xFFDCDCDC)
+                                },
                                 modifier = Modifier.height(36.dp)
                             ) {
                                 Box(
@@ -449,7 +464,10 @@ fun CodeEditorScreen(viewModel: EditorViewModel) {
                                             fontFamily = FontFamily.Monospace,
                                             fontSize = 13.sp,
                                             fontWeight = FontWeight.Bold,
-                                            color = if (isDark) Color.White else Color.Black
+                                            color = when (symbol) {
+                                                "↑ Top", "↓ Btm" -> MaterialTheme.colorScheme.onPrimary
+                                                else -> if (isDark) Color.White else Color.Black
+                                            }
                                         )
                                     )
                                 }
@@ -495,51 +513,17 @@ fun CodeEditorScreen(viewModel: EditorViewModel) {
             val lineNumberBgColor = if (isDark) Color(0xFF252526) else Color(0xFFF0F0F0)
             val lineNumberTextColor = if (isDark) Color(0xFF858585) else Color(0xFFA0A0A0)
 
-            val verticalScrollState = rememberScrollState()
-            val horizontalScrollState = rememberScrollState()
             val interactionSource = remember { MutableInteractionSource() }
 
-            Row(
+            Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(innerPadding)
-                    .background(editorBgColor)
-                    .clickable(
-                        interactionSource = interactionSource,
-                        indication = null
-                    ) {
-                        focusRequester.requestFocus()
-                        keyboardController?.show()
-                    }
             ) {
-                // Line Numbers Column
-                val lineCount = viewModel.textFieldValue.text.count { it == '\n' } + 1
-                val lineNumbersText = (1..lineCount).joinToString("\n")
-
-                Box(
-                    modifier = Modifier
-                        .fillMaxHeight()
-                        .background(lineNumberBgColor)
-                        .verticalScroll(verticalScrollState)
-                        .padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 8.dp)
-                ) {
-                    Text(
-                        text = lineNumbersText,
-                        style = TextStyle(
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 14.sp,
-                            color = lineNumberTextColor,
-                            lineHeight = 20.sp
-                        )
-                    )
-                }
-
-                // Code Input Area
-                Box(
+                Row(
                     modifier = Modifier
                         .fillMaxSize()
-                        .verticalScroll(verticalScrollState)
-                        .horizontalScroll(horizontalScrollState)
+                        .background(editorBgColor)
                         .clickable(
                             interactionSource = interactionSource,
                             indication = null
@@ -547,24 +531,109 @@ fun CodeEditorScreen(viewModel: EditorViewModel) {
                             focusRequester.requestFocus()
                             keyboardController?.show()
                         }
-                        .padding(top = 8.dp, start = 8.dp, end = 16.dp, bottom = 8.dp)
                 ) {
-                    BasicTextField(
-                        value = viewModel.textFieldValue,
-                        onValueChange = { viewModel.onTextFieldValueChange(it) },
-                        textStyle = TextStyle(
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 14.sp,
-                            color = editorTextColor,
-                            lineHeight = 20.sp
-                        ),
-                        visualTransformation = CodeSyntaxTransformation(isDarkTheme = isDark),
-                        cursorBrush = SolidColor(if (isDark) Color(0xFFAEAFAD) else Color.Black),
+                    // Line Numbers Column
+                    val lineCount = viewModel.textFieldValue.text.count { it == '\n' } + 1
+                    val lineNumbersText = (1..lineCount).joinToString("\n")
+
+                    Box(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .defaultMinSize(minHeight = 500.dp, minWidth = 300.dp)
-                            .focusRequester(focusRequester)
-                    )
+                            .fillMaxHeight()
+                            .background(lineNumberBgColor)
+                            .verticalScroll(verticalScrollState)
+                            .padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 8.dp)
+                    ) {
+                        Text(
+                            text = lineNumbersText,
+                            style = TextStyle(
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 14.sp,
+                                color = lineNumberTextColor,
+                                lineHeight = 20.sp
+                            )
+                        )
+                    }
+
+                    // Code Input Area
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(verticalScrollState)
+                            .horizontalScroll(horizontalScrollState)
+                            .clickable(
+                                interactionSource = interactionSource,
+                                indication = null
+                            ) {
+                                focusRequester.requestFocus()
+                                keyboardController?.show()
+                            }
+                            .padding(top = 8.dp, start = 8.dp, end = 16.dp, bottom = 8.dp)
+                    ) {
+                        BasicTextField(
+                            value = viewModel.textFieldValue,
+                            onValueChange = { viewModel.onTextFieldValueChange(it) },
+                            textStyle = TextStyle(
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 14.sp,
+                                color = editorTextColor,
+                                lineHeight = 20.sp
+                            ),
+                            visualTransformation = CodeSyntaxTransformation(isDarkTheme = isDark),
+                            cursorBrush = SolidColor(if (isDark) Color(0xFFAEAFAD) else Color.Black),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 500.dp, minWidth = 300.dp)
+                                .focusRequester(focusRequester)
+                        )
+                    }
+                }
+
+                // Floating Scroll Buttons (Scroll to Top & Scroll to Bottom)
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(bottom = 16.dp, end = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Surface(
+                        onClick = {
+                            scope.launch {
+                                verticalScrollState.animateScrollTo(0)
+                            }
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (isDark) Color(0xFF333333).copy(alpha = 0.85f) else Color(0xFFE0E0E0).copy(alpha = 0.85f),
+                        shadowElevation = 4.dp,
+                        modifier = Modifier.size(42.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Default.KeyboardArrowUp,
+                                contentDescription = "Scroll ke Atas (Top)",
+                                tint = if (isDark) Color.White else Color.Black
+                            )
+                        }
+                    }
+
+                    Surface(
+                        onClick = {
+                            scope.launch {
+                                verticalScrollState.animateScrollTo(verticalScrollState.maxValue)
+                            }
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (isDark) Color(0xFF333333).copy(alpha = 0.85f) else Color(0xFFE0E0E0).copy(alpha = 0.85f),
+                        shadowElevation = 4.dp,
+                        modifier = Modifier.size(42.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Default.KeyboardArrowDown,
+                                contentDescription = "Scroll ke Bawah (Bottom)",
+                                tint = if (isDark) Color.White else Color.Black
+                            )
+                        }
+                    }
                 }
             }
         }
